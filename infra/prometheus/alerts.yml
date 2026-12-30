@@ -1,0 +1,46 @@
+groups:
+  - name: orders-api
+    rules:
+      - alert: OutboxFalhasDePublicacao
+        expr: increase(outbox_failed_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Falhas ao publicar eventos do Outbox no Kafka"
+          description: "Houve tentativas de publicação de Outbox que falharam nos últimos 5 minutos. Verifique o broker e o backlog de outbox_events."
+
+      - alert: PagamentosRecusadosEmVolume
+        expr: increase(payments_processed_total{result="declined"}[10m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aumento de pagamentos recusados"
+          description: "Mais de 10 pagamentos recusados em 10 minutos; verifique o gateway e a regra de negócio."
+
+      - alert: DLQComReplays
+        expr: increase(dlq_replayed_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: info
+        annotations:
+          summary: "Replay de DLQ executado"
+          description: "Mensagens foram republicadas a partir de uma DLQ; acompanhe se voltaram à DLQ."
+
+      - alert: RequisicoesComErro5xx
+        expr: sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 0.001) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Taxa de erros 5xx acima de 2%"
+          description: "Investigue os logs com requestId/traceId e o health check de dependências."
+
+      - alert: AplicacaoIndisponivel
+        expr: up{job="orders-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Orders API indisponível para o Prometheus"

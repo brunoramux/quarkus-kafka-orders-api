@@ -1,0 +1,5619 @@
+{
+  "info": {
+    "_postman_id": "c4584dee-569d-44ea-814e-01fc64744bc4",
+    "name": "Orders Lab - API completa",
+    "description": "Coleção completa da Orders API (Quarkus).\n\nModos de execução (ver postman/README.md):\n1. Padrão (OIDC/Keycloak): appMode=oidc, manualPayments=false. Executa 00-06; pula 07 e 08.\n2. Auth própria: appMode=own-auth (aplicação rodando com -Dquarkus.profile=own-auth). Executa 00 e 07.\n3. Pagamentos manuais: manualPayments=true (aplicação com APP_PAYMENT_MOCK_AUTO_APPROVE=false). Executa 00 e 08.\n\nA pasta 01 obtém os tokens do Keycloak e deve rodar antes das pastas de negócio. Credenciais e segredos do ambiente são apenas de desenvolvimento local.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 - Infraestrutura, health e documentação",
+      "description": "Endpoints públicos de health, OpenAPI, Swagger UI e métricas Prometheus. Executa em todos os modos.",
+      "item": [
+        {
+          "name": "Health geral",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Aplicação UP\", () => pm.expect(json.status).to.eql(\"UP\"));",
+                  "pm.test(\"Possui checks\", () => pm.expect(json.checks).to.be.an(\"array\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health liveness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/health/live"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Liveness UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health readiness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/health/ready"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Readiness UP (banco, Redis e canais Kafka)\", () => pm.expect(json.status).to.eql(\"UP\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health startup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/health/started"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Startup UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI (YAML)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/openapi"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.text();",
+                  "pm.test(\"Expõe endpoints principais\", () => {",
+                  "    pm.expect(body).to.include(\"/api/products\");",
+                  "    pm.expect(body).to.include(\"/api/orders\");",
+                  "    pm.expect(body).to.include(\"/api/reports/top-products\");",
+                  "    pm.expect(body).to.include(\"/api/auth/login\");",
+                  "    pm.expect(body).to.include(\"/api/payments/webhook\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swagger UI (dev/test)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/swagger-ui/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"HTML do Swagger UI\", () => pm.expect(pm.response.text().toLowerCase()).to.include(\"<html\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Métricas Prometheus",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/metrics"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.text();",
+                  "pm.test(\"Métricas JVM expostas\", () => pm.expect(body).to.include(\"jvm_memory_used_bytes\"));",
+                  "pm.test(\"Métricas de threads expostas\", () => pm.expect(body).to.include(\"jvm_threads_live_threads\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "01 - Keycloak/OIDC: obter tokens",
+      "description": "Obtém tokens do Keycloak (password grant para admin/customer/operator e client_credentials para o serviço). Os demais folders de negócio dependem destes tokens.",
+      "item": [
+        {
+          "name": "Discovery OIDC do realm",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/{{realm}}/.well-known/openid-configuration"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Issuer do realm orders\", () => pm.expect(json.issuer).to.include(\"/realms/orders\"));",
+                  "pm.test(\"Endpoints OAuth2/OIDC publicados\", () => {",
+                  "    pm.expect(json.authorization_endpoint).to.be.a(\"string\");",
+                  "    pm.expect(json.token_endpoint).to.be.a(\"string\");",
+                  "    pm.expect(json.jwks_uri).to.be.a(\"string\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token admin (password grant)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{clientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{adminEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{adminPassword}}",
+                  "type": "text"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid profile email",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Recebeu access_token\", () => pm.expect(json.access_token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"Token do tipo Bearer\", () => pm.expect(json.token_type).to.eql(\"Bearer\"));",
+                  "if (json.access_token) {",
+                  "    pm.environment.set(\"adminToken\", json.access_token);",
+                  "}",
+                  "if (json.refresh_token) {",
+                  "    pm.environment.set(\"adminTokenRefresh\", json.refresh_token);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token customer (password grant)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{clientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{customerEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{customerPassword}}",
+                  "type": "text"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid profile email",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Recebeu access_token\", () => pm.expect(json.access_token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"Token do tipo Bearer\", () => pm.expect(json.token_type).to.eql(\"Bearer\"));",
+                  "if (json.access_token) {",
+                  "    pm.environment.set(\"customerToken\", json.access_token);",
+                  "}",
+                  "if (json.refresh_token) {",
+                  "    pm.environment.set(\"customerTokenRefresh\", json.refresh_token);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token operator (password grant)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{clientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{operatorEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{operatorPassword}}",
+                  "type": "text"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid profile email",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Recebeu access_token\", () => pm.expect(json.access_token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"Token do tipo Bearer\", () => pm.expect(json.token_type).to.eql(\"Bearer\"));",
+                  "if (json.access_token) {",
+                  "    pm.environment.set(\"operatorToken\", json.access_token);",
+                  "}",
+                  "if (json.refresh_token) {",
+                  "    pm.environment.set(\"operatorTokenRefresh\", json.refresh_token);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token serviço (client_credentials / M2M)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{serviceClientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{serviceClientSecret}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Recebeu access_token M2M\", () => pm.expect(json.access_token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"Sem refresh_token em client_credentials\", () => pm.expect(json.refresh_token).to.be.undefined);",
+                  "if (json.access_token) {",
+                  "    pm.environment.set(\"serviceToken\", json.access_token);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get(\"appMode\") === \"own-auth\" || pm.environment.get(\"manualPayments\") === \"true\") {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Produtos e estoque",
+      "description": "CRUD de produtos, listagens, estoque, ledger de movimentos, desativação e erros. Usa tokens de 01.",
+      "item": [
+        {
+          "name": "Criar produto A (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{productName}}\",\n  \"description\": \"Produto criado pela coleção Postman\",\n  \"category\": \"{{categoryName}}\",\n  \"price\": 3500.00,\n  \"initialStock\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const suffix = String(Date.now());",
+                  "pm.environment.set(\"categoryName\", \"cat-postman-\" + suffix);",
+                  "pm.environment.set(\"productName\", \"Notebook Postman \" + suffix);",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Location aponta para o produto\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/products/\" + json.id));",
+                  "pm.test(\"Dados retornados\", () => {",
+                  "    pm.expect(json.name).to.eql(pm.environment.get(\"productName\"));",
+                  "    pm.expect(json.active).to.eql(true);",
+                  "    pm.expect(json.price).to.eql(3500.0);",
+                  "});",
+                  "pm.test(\"Não expõe estoque no produto\", () => {",
+                  "    pm.expect(json).to.not.have.property(\"initialStock\");",
+                  "    pm.expect(json).to.not.have.property(\"quantity\");",
+                  "});",
+                  "pm.environment.set(\"productId\", json.id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar produto B (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mouse Postman {{$timestamp}}\",\n  \"description\": \"Segundo item do pedido\",\n  \"category\": \"{{categoryName}}\",\n  \"price\": 80.00,\n  \"initialStock\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Produto B ativo\", () => pm.expect(json.active).to.eql(true));",
+                  "pm.environment.set(\"secondProductId\", json.id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar produto A (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Produto correto\", () => {",
+                  "    pm.expect(json.id).to.eql(pm.environment.get(\"productId\"));",
+                  "    pm.expect(json.name).to.eql(pm.environment.get(\"productName\"));",
+                  "});",
+                  "pm.test(\"Estoque não faz parte do recurso de produto\", () => pm.expect(json).to.not.have.property(\"quantity\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar produtos da categoria (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products?category={{categoryName}}&active=true&page=0&size=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Página com os dois produtos ativos\", () => {",
+                  "    pm.expect(json.totalElements).to.eql(2);",
+                  "    pm.expect(json.totalPages).to.eql(1);",
+                  "    pm.expect(json.content.length).to.eql(2);",
+                  "    pm.expect(json.first).to.eql(true);",
+                  "    pm.expect(json.last).to.eql(true);",
+                  "});",
+                  "const ids = json.content.map((p) => p.id);",
+                  "pm.test(\"Contém produto A e B\", () => {",
+                  "    pm.expect(ids).to.include(pm.environment.get(\"productId\"));",
+                  "    pm.expect(ids).to.include(pm.environment.get(\"secondProductId\"));",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Atualizar produto A (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{productName}} v2\",\n  \"description\": \"Descrição atualizada\",\n  \"category\": \"{{categoryName}}\",\n  \"price\": 3899.90\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Nome e preço atualizados\", () => {",
+                  "    pm.expect(json.name).to.eql(pm.environment.get(\"productName\") + \" v2\");",
+                  "    pm.expect(json.price).to.eql(3899.9);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar produto A após atualização (cache invalidado)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Retorna o nome atualizado\", () => pm.expect(pm.response.json().name).to.eql(pm.environment.get(\"productName\") + \" v2\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar estoque do produto A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}/stock"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Saldo inicial 10 sem reservas\", () => {",
+                  "    pm.expect(json.quantity).to.eql(10);",
+                  "    pm.expect(json.reservedQuantity).to.eql(0);",
+                  "    pm.expect(json.availableQuantity).to.eql(10);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Definir estoque do produto A para 12 (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}/stock",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\": 12}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Novo saldo 12\", () => {",
+                  "    pm.expect(json.quantity).to.eql(12);",
+                  "    pm.expect(json.availableQuantity).to.eql(12);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estoque inválido (400)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}/stock",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\": -1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Erro de validação\", () => pm.expect(json.code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"Detalhe do campo quantity\", () => pm.expect(json.details.map((d) => d.field)).to.include(\"quantity\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar produto descartável (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Descartável Postman {{$timestamp}}\",\n  \"category\": \"{{categoryName}}\",\n  \"price\": 5.00,\n  \"initialStock\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"disposableProductId\", pm.response.json().id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desativar produto descartável (admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{disposableProductId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar produto desativado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{disposableProductId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Produto inativo (soft delete)\", () => pm.expect(pm.response.json().active).to.eql(false));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar ativos da categoria (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products?category={{categoryName}}&active=true&page=0&size=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Apenas A e B ativos\", () => {",
+                  "    pm.expect(json.totalElements).to.eql(2);",
+                  "    pm.expect(json.content.map((p) => p.id)).to.not.include(pm.environment.get(\"disposableProductId\"));",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar inativos da categoria (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products?category={{categoryName}}&active=false&page=0&size=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Produto descartável inativo\", () => {",
+                  "    pm.expect(json.totalElements).to.eql(1);",
+                  "    pm.expect(json.content[0].id).to.eql(pm.environment.get(\"disposableProductId\"));",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer não pode criar produto (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Sem permissão\",\"category\":\"x\",\"price\":1.00,\"initialStock\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Código FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: produto inexistente (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{nonexistentProductId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.environment.set(\"nonexistentProductId\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Código PRODUCT_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"PRODUCT_NOT_FOUND\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: UUID inválido no path (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/nao-e-uuid"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_PARAMETER\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: paginação inválida (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products?size=101"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_PAGE_SIZE\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PAGE_SIZE\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: payload inválido (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Código VALIDATION_ERROR\", () => pm.expect(json.code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"Detalha campos obrigatórios\", () => {",
+                  "    const fields = json.details.map((d) => d.field);",
+                  "    pm.expect(fields).to.include(\"name\");",
+                  "    pm.expect(fields).to.include(\"category\");",
+                  "    pm.expect(fields).to.include(\"price\");",
+                  "    pm.expect(fields).to.include(\"initialStock\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get(\"appMode\") === \"own-auth\" || pm.environment.get(\"manualPayments\") === \"true\") {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Pedidos",
+      "description": "Criação idempotente, saga PENDING → PAYMENT_PENDING → CONFIRMED, histórico, estoque, ownership, feed por cursor e erros.",
+      "item": [
+        {
+          "name": "Criar pedido com 2 itens (customer, Idempotency-Key)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"SUDESTE\",\n  \"items\": [\n    {\"productId\": \"{{productId}}\", \"quantity\": 1},\n    {\"productId\": \"{{secondProductId}}\", \"quantity\": 2}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.environment.set(\"idempotencyKey\", \"postman-\" + Date.now());",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Pedido nasce PENDING\", () => pm.expect(json.status).to.eql(\"PENDING\"));",
+                  "pm.test(\"Total calculado no servidor (3899.90 + 2*80.00)\", () => pm.expect(json.totalAmount).to.eql(4059.9));",
+                  "pm.test(\"Dois itens e cliente vinculado\", () => {",
+                  "    pm.expect(json.items.length).to.eql(2);",
+                  "    pm.expect(json.customerId).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Sem confirmação ainda\", () => {",
+                  "    pm.expect(json.confirmedAt).to.eql(null);",
+                  "    pm.expect(json.rejectionReason).to.eql(null);",
+                  "});",
+                  "pm.test(\"Location do pedido\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/orders/\" + json.id));",
+                  "pm.test(\"Sem header de replay na primeira criação\", () => pm.expect(pm.response.headers.has(\"Idempotent-Replayed\")).to.eql(false));",
+                  "pm.environment.set(\"orderId\", json.id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir criação com a mesma Idempotency-Key (replay)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"SUDESTE\",\n  \"items\": [\n    {\"productId\": \"{{productId}}\", \"quantity\": 1},\n    {\"productId\": \"{{secondProductId}}\", \"quantity\": 2}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Header Idempotent-Replayed\", () => pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"true\"));",
+                  "pm.test(\"Mesmo pedido retornado\", () => pm.expect(pm.response.json().id).to.eql(pm.environment.get(\"orderId\")));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reutilizar Idempotency-Key com corpo diferente (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"SUDESTE\",\n  \"items\": [{\"productId\": \"{{productId}}\", \"quantity\": 2}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código IDEMPOTENCY_KEY_REUSED\", () => pm.expect(pm.response.json().code).to.eql(\"IDEMPOTENCY_KEY_REUSED\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aguardar pedido CONFIRMADO (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"orderId\");",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"customerToken\") };",
+                  "  for (let i = 0; i < 70; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"CONFIRMED\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Pedido CONFIRMED após Outbox, Kafka e pagamento\", () => pm.expect(json.status).to.eql(\"CONFIRMED\"));",
+                  "pm.test(\"confirmedAt preenchido e sem rejeição\", () => {",
+                  "    pm.expect(json.confirmedAt).to.be.a(\"string\");",
+                  "    pm.expect(json.rejectionReason).to.eql(null);",
+                  "});",
+                  "pm.test(\"Itens preservados\", () => pm.expect(json.items.length).to.eql(2));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido confirmado: consulta pelo customer dono",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Estado final e total\", () => {",
+                  "    pm.expect(json.status).to.eql(\"CONFIRMED\");",
+                  "    pm.expect(json.totalAmount).to.eql(4059.9);",
+                  "});",
+                  "const productIds = json.items.map((i) => i.productId);",
+                  "pm.test(\"Itens do pedido\", () => {",
+                  "    pm.expect(productIds).to.include(pm.environment.get(\"productId\"));",
+                  "    pm.expect(productIds).to.include(pm.environment.get(\"secondProductId\"));",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Histórico de transições do pedido",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/history",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"PENDING -> PAYMENT_PENDING -> CONFIRMED\", () => {",
+                  "    pm.expect(json.map((h) => h.toStatus)).to.eql([\"PENDING\", \"PAYMENT_PENDING\", \"CONFIRMED\"]);",
+                  "});",
+                  "pm.test(\"Autoria das transições\", () => {",
+                  "    pm.expect(json[1].changedBy).to.eql(\"system:settlement\");",
+                  "    pm.expect(json[2].changedBy).to.eql(\"system:payment\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estoque do produto A após confirmação (10+2-1=11)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}/stock"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Saldo físico 11 e nenhuma reserva pendente\", () => {",
+                  "    pm.expect(json.quantity).to.eql(11);",
+                  "    pm.expect(json.reservedQuantity).to.eql(0);",
+                  "    pm.expect(json.availableQuantity).to.eql(11);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estoque do produto B após confirmação (20-2=18)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{secondProductId}}/stock"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Saldo físico 18\", () => {",
+                  "    pm.expect(json.quantity).to.eql(18);",
+                  "    pm.expect(json.reservedQuantity).to.eql(0);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ledger de movimentações do produto A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}/stock/movements",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const types = json.map((m) => m.movementType);",
+                  "pm.test(\"Contém entrada, reserva e consumo\", () => {",
+                  "    pm.expect(types).to.include(\"RESTOCK\");",
+                  "    pm.expect(types).to.include(\"RESERVE\");",
+                  "    pm.expect(types).to.include(\"CONSUME\");",
+                  "});",
+                  "pm.test(\"Reserva e consumo de 1 unidade do pedido\", () => {",
+                  "    pm.expect(json.some((m) => m.movementType === \"RESERVE\" && m.quantity === 1 && m.orderId === pm.environment.get(\"orderId\"))).to.eql(true);",
+                  "    pm.expect(json.some((m) => m.movementType === \"CONSUME\" && m.quantity === 1 && m.orderId === pm.environment.get(\"orderId\"))).to.eql(true);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cobrança do pedido (customer)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/payment",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Pagamento aprovado pelo gateway simulado\", () => {",
+                  "    pm.expect(json.status).to.eql(\"APPROVED\");",
+                  "    pm.expect(json.amount).to.eql(4059.9);",
+                  "    pm.expect(json.provider).to.eql(\"mock\");",
+                  "    pm.expect(json.gatewayTransactionId).to.be.a(\"string\");",
+                  "});",
+                  "pm.environment.set(\"paymentId\", json.id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar pedidos do customer (paginado)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders?page=0&size=10&status=CONFIRMED",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Contém o pedido do cliente\", () => {",
+                  "    pm.expect(json.content.map((o) => o.id)).to.include(pm.environment.get(\"orderId\"));",
+                  "    pm.expect(json.totalElements).to.be.at.least(1);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar pedidos (admin, filtro por status)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders?page=0&size=10&status=CONFIRMED",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Somente pedidos CONFIRMED\", () => {",
+                  "    pm.expect(json.content.every((o) => o.status === \"CONFIRMED\")).to.eql(true);",
+                  "    pm.expect(json.totalElements).to.be.at.least(1);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Feed por cursor (admin) - página 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/feed?limit=2",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Formato do feed\", () => {",
+                  "    pm.expect(json.content).to.be.an(\"array\");",
+                  "    pm.expect(json.content.length).to.be.at.most(2);",
+                  "    pm.expect(json.hasNext).to.be.a(\"boolean\");",
+                  "});",
+                  "pm.environment.set(\"feedFirstIds\", JSON.stringify(json.content.map((o) => o.id)));",
+                  "pm.environment.set(\"feedHasNext\", String(json.hasNext));",
+                  "pm.environment.set(\"feedCursor\", json.nextCursor || \"\");",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Feed por cursor (admin) - página 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/feed?limit=2&cursor={{feedCursor}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "if (pm.environment.get(\"feedHasNext\") !== \"true\" || !pm.environment.get(\"feedCursor\")) {",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const first = JSON.parse(pm.environment.get(\"feedFirstIds\") || \"[]\");",
+                  "pm.test(\"Sem sobreposição entre páginas\", () => {",
+                  "    json.content.forEach((o) => pm.expect(first).to.not.include(o.id));",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin cria pedido próprio (para testar ownership)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"NORTE\",\n  \"items\": [{\"productId\": \"{{productId}}\", \"quantity\": 1}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"adminOrderId\", pm.response.json().id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer não acessa pedido de outro cliente (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{adminOrderId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 404 (não revela existência)\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Código ORDER_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"ORDER_NOT_FOUND\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer não acessa pagamento de outro cliente (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{adminOrderId}}/payment",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Código ORDER_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"ORDER_NOT_FOUND\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin consulta pedido do customer (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Admin pode ver qualquer pedido\", () => pm.expect(pm.response.json().id).to.eql(pm.environment.get(\"orderId\")));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar pedido já CONFIRMED (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/cancel?reason=Tentativa%20tardia",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código ORDER_NOT_CANCELLABLE\", () => pm.expect(pm.response.json().code).to.eql(\"ORDER_NOT_CANCELLABLE\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar pedido inexistente (404)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{nonexistentOrderId}}/cancel",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.environment.set(\"nonexistentOrderId\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Código ORDER_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"ORDER_NOT_FOUND\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sem token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: pedido sem itens (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"region\":\"SUL\",\"items\":[]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Campo items inválido\", () => {",
+                  "    pm.expect(json.code).to.eql(\"VALIDATION_ERROR\");",
+                  "    pm.expect(json.details.map((d) => d.field)).to.include(\"items\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: quantidade zero (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"SUL\",\n  \"items\": [{\"productId\": \"{{productId}}\", \"quantity\": 0}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Campo items[0].quantity inválido\", () => {",
+                  "    pm.expect(json.code).to.eql(\"VALIDATION_ERROR\");",
+                  "    pm.expect(json.details.map((d) => d.field)).to.include(\"items[0].quantity\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: produto repetido no pedido (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"SUL\",\n  \"items\": [\n    {\"productId\": \"{{productId}}\", \"quantity\": 1},\n    {\"productId\": \"{{productId}}\", \"quantity\": 1}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código DUPLICATE_PRODUCT_ITEM\", () => pm.expect(pm.response.json().code).to.eql(\"DUPLICATE_PRODUCT_ITEM\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: estoque insuficiente na pré-checagem (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"SUL\",\n  \"items\": [{\"productId\": \"{{productId}}\", \"quantity\": 99999}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código INSUFFICIENT_STOCK\", () => pm.expect(pm.response.json().code).to.eql(\"INSUFFICIENT_STOCK\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: produto inexistente no pedido (404)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"SUL\",\n  \"items\": [{\"productId\": \"{{nonexistentOrderProductId}}\", \"quantity\": 1}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.environment.set(\"nonexistentOrderProductId\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Código PRODUCT_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"PRODUCT_NOT_FOUND\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: JSON malformado (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"region\":",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código MALFORMED_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"MALFORMED_REQUEST\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: UUID inválido no corpo (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region\": \"SUL\",\n  \"items\": [{\"productId\": \"nao-e-uuid\", \"quantity\": 1}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código MALFORMED_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"MALFORMED_REQUEST\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: status inválido na listagem (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders?status=ENVIADO",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_PARAMETER\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get(\"appMode\") === \"own-auth\" || pm.environment.get(\"manualPayments\") === \"true\") {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Pagamentos (webhook assinado)",
+      "description": "Assinatura HMAC-SHA256 do webhook, idempotência e conflito de resultado no pagamento já aprovado pelo modo automático.",
+      "item": [
+        {
+          "name": "Webhook com assinatura inválida (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Signature",
+                "value": "assinatura-invalida",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"paymentId\":\"{{paymentId}}\",\"status\":\"APPROVED\",\"gatewayTransactionId\":\"x\",\"reason\":null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Código INVALID_SIGNATURE\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_SIGNATURE\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Webhook assinado idempotente para pagamento já aprovado (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{webhookSig}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const body = JSON.stringify({",
+                  "    paymentId: pm.environment.get(\"paymentId\"),",
+                  "    status: \"APPROVED\",",
+                  "    gatewayTransactionId: \"postman-tx-approved\",",
+                  "    reason: null",
+                  "});",
+                  "pm.environment.set(\"webhookBody\", body);",
+                  "pm.environment.set(\"webhookSig\", CryptoJS.HmacSHA256(body, pm.environment.get(\"webhookSecret\")).toString(CryptoJS.enc.Hex));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Pagamento permanece APPROVED\", () => {",
+                  "    pm.expect(json.status).to.eql(\"APPROVED\");",
+                  "    pm.expect(json.id).to.eql(pm.environment.get(\"paymentId\"));",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Webhook assinado conflitante DECLINED para pagamento aprovado (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{webhookSig}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const body = JSON.stringify({",
+                  "    paymentId: pm.environment.get(\"paymentId\"),",
+                  "    status: \"DECLINED\",",
+                  "    gatewayTransactionId: null,",
+                  "    reason: \"Tentativa de recusa tardia\"",
+                  "});",
+                  "pm.environment.set(\"webhookBody\", body);",
+                  "pm.environment.set(\"webhookSig\", CryptoJS.HmacSHA256(body, pm.environment.get(\"webhookSecret\")).toString(CryptoJS.enc.Hex));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código PAYMENT_ALREADY_FINAL\", () => pm.expect(pm.response.json().code).to.eql(\"PAYMENT_ALREADY_FINAL\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Webhook com status inválido e assinatura válida (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{webhookSig}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const body = JSON.stringify({",
+                  "    paymentId: pm.environment.get(\"paymentId\"),",
+                  "    status: \"PENDING\",",
+                  "    gatewayTransactionId: null,",
+                  "    reason: null",
+                  "});",
+                  "pm.environment.set(\"webhookBody\", body);",
+                  "pm.environment.set(\"webhookSig\", CryptoJS.HmacSHA256(body, pm.environment.get(\"webhookSecret\")).toString(CryptoJS.enc.Hex));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_PARAMETER\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Webhook com JSON inválido e assinatura válida (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{webhookSig}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const body = \"{invalido\";",
+                  "pm.environment.set(\"webhookBody\", body);",
+                  "pm.environment.set(\"webhookSig\", CryptoJS.HmacSHA256(body, pm.environment.get(\"webhookSecret\")).toString(CryptoJS.enc.Hex));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código MALFORMED_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"MALFORMED_REQUEST\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get(\"appMode\") === \"own-auth\" || pm.environment.get(\"manualPayments\") === \"true\") {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Clientes e relatórios",
+      "description": "Perfil do cliente e relatórios em SQL nativo (top produtos, faturamento, ticket médio), autorização e validações.",
+      "item": [
+        {
+          "name": "Perfil do cliente (customer)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Cliente vinculado ao token\", () => {",
+                  "    pm.expect(json.email).to.eql(\"customer@orders.local\");",
+                  "    pm.expect(json.id).to.be.a(\"string\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Perfil do cliente (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Cliente admin\", () => pm.expect(pm.response.json().email).to.eql(\"admin@orders.local\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Top produtos (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/top-products?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&page=0&size=10",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Paginação e totais\", () => {",
+                  "    pm.expect(json.content).to.be.an(\"array\");",
+                  "    pm.expect(json.totalElements).to.be.at.least(1);",
+                  "    pm.expect(json.page).to.eql(0);",
+                  "    pm.expect(json.size).to.eql(10);",
+                  "});",
+                  "const row = json.content.find((r) => r.productId === pm.environment.get(\"productId\"));",
+                  "pm.test(\"Produto A aparece no relatório\", () => {",
+                  "    pm.expect(row).to.not.be.undefined;",
+                  "    pm.expect(row.quantitySold).to.be.at.least(1);",
+                  "    pm.expect(row.revenue).to.be.at.least(3899.9);",
+                  "});",
+                  "pm.test(\"Ordenação por faturamento decrescente\", () => {",
+                  "    for (let i = 1; i < json.content.length; i++) {",
+                  "        pm.expect(json.content[i - 1].revenue).to.be.at.least(json.content[i].revenue);",
+                  "    }",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Top produtos - paginação size=1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/top-products?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&page=0&size=1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Página com 1 item\", () => {",
+                  "    pm.expect(json.content.length).to.eql(1);",
+                  "    pm.expect(json.totalPages).to.be.at.least(1);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Faturamento por dia (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/revenue?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&granularity=day&page=0&size=5",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Períodos diários agregados\", () => {",
+                  "    pm.expect(json.content.length).to.be.at.least(1);",
+                  "    pm.expect(json.content[0].period).to.match(/^\\d{4}-\\d{2}-\\d{2}$/);",
+                  "    pm.expect(json.content[0].revenue).to.be.above(0);",
+                  "    pm.expect(json.content[0].orderCount).to.be.at.least(1);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Faturamento por mês (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/revenue?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&granularity=month",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Período mensal no primeiro dia do mês\", () => {",
+                  "    pm.expect(json.content.length).to.be.at.least(1);",
+                  "    pm.expect(json.content[0].period).to.match(/^\\d{4}-\\d{2}-01$/);",
+                  "    pm.expect(json.content[0].revenue).to.be.above(0);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ticket médio por região (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/average-ticket?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&region=SUDESTE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Ticket médio da região SUDESTE\", () => {",
+                  "    pm.expect(json.region).to.eql(\"SUDESTE\");",
+                  "    pm.expect(json.orderCount).to.be.at.least(1);",
+                  "    pm.expect(json.totalRevenue).to.be.above(0);",
+                  "    pm.expect(json.averageTicket).to.be.above(0);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ticket médio geral (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/average-ticket?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Sem filtro de região\", () => {",
+                  "    pm.expect(json.region).to.eql(null);",
+                  "    pm.expect(json.orderCount).to.be.at.least(1);",
+                  "    pm.expect(json.averageTicket).to.be.above(0);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ticket médio em período sem dados (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/average-ticket?from=1990-01-01T00:00:00Z&to=1990-01-02T00:00:00Z",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Zeros sem pedidos\", () => {",
+                  "    pm.expect(json.orderCount).to.eql(0);",
+                  "    pm.expect(json.totalRevenue).to.eql(0);",
+                  "    pm.expect(json.averageTicket).to.eql(0);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Relatórios com token M2M (analyst) (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/average-ticket?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{serviceToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Service account analyst acessa relatórios\", () => pm.expect(pm.response.json().orderCount).to.be.at.least(1));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer não acessa relatórios (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/top-products?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Código FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Operator não acessa relatórios (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/top-products?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Código FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: período inválido (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/revenue?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_PERIOD\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PERIOD\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: granularidade inválida (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/revenue?from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z&granularity=year",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_PARAMETER\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: parâmetro obrigatório ausente (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/top-products?to=2100-01-01T00:00:00Z",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código MISSING_PARAMETER\", () => pm.expect(pm.response.json().code).to.eql(\"MISSING_PARAMETER\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get(\"appMode\") === \"own-auth\" || pm.environment.get(\"manualPayments\") === \"true\") {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Administração / DLQ",
+      "description": "Replay administrativo de DLQ, validação de parâmetros e autorização.",
+      "item": [
+        {
+          "name": "Replay DLQ de pedidos (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/dlq/replay?sourceTopic=order-events-dlq&limit=10",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Resposta do replay\", () => {",
+                  "    pm.expect(json.sourceTopic).to.eql(\"order-events-dlq\");",
+                  "    pm.expect(json.replayed).to.be.a(\"number\");",
+                  "    pm.expect(json.replayed).to.be.at.least(0);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay DLQ de pagamentos (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/dlq/replay?sourceTopic=payment-events-dlq&limit=10",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Resposta do replay\", () => {",
+                  "    pm.expect(json.sourceTopic).to.eql(\"payment-events-dlq\");",
+                  "    pm.expect(json.replayed).to.be.a(\"number\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: tópico de DLQ inválido (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/dlq/replay?sourceTopic=topico-qualquer&limit=10",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_DLQ_TOPIC\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_DLQ_TOPIC\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Erro: limite inválido (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/dlq/replay?sourceTopic=order-events-dlq&limit=0",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_LIMIT\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_LIMIT\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer não pode fazer replay (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/dlq/replay?sourceTopic=order-events-dlq&limit=1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Código FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Operator não pode fazer replay (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/dlq/replay?sourceTopic=order-events-dlq&limit=1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Código FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Métricas de negócio após o fluxo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/metrics"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.text();",
+                  "pm.test(\"Contadores de pedidos, Outbox, cache e HTTP expostos\", () => {",
+                  "    pm.expect(body).to.include(\"orders_created_total\");",
+                  "    pm.expect(body).to.include(\"orders_confirmed_total\");",
+                  "    pm.expect(body).to.include(\"outbox_published_total\");",
+                  "    pm.expect(body).to.include(\"cache_requests_total\");",
+                  "    pm.expect(body).to.include(\"http_server_requests_seconds\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get(\"appMode\") === \"own-auth\" || pm.environment.get(\"manualPayments\") === \"true\") {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Autenticação própria (perfil own-auth)",
+      "description": "Fluxo completo de auth própria: cadastro, verificação por e-mail (Mailpit), login/cookie, reset, troca de senha e logout. Requer a aplicação rodando com -Dquarkus.profile=own-auth e appMode=own-auth.",
+      "item": [
+        {
+          "name": "Registrar usuário com e-mail único (201)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{ownEmail}}\",\n  \"name\": \"Usuário Postman\",\n  \"password\": \"{{ownPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const suffix = String(Date.now());",
+                  "pm.environment.set(\"ownEmail\", \"postman.\" + suffix + \"@example.com\");",
+                  "pm.environment.set(\"ownPassword\", \"StrongPass123!\");",
+                  "pm.environment.set(\"ownNewPassword\", \"NewStrongPass456!\");",
+                  "pm.environment.set(\"ownFinalPassword\", \"FinalStrongPass789!\");",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Usuário criado pendente de verificação\", () => {",
+                  "    pm.expect(json.email).to.eql(pm.environment.get(\"ownEmail\"));",
+                  "    pm.expect(json.emailVerified).to.eql(false);",
+                  "    pm.expect(json.roles).to.include(\"customer\");",
+                  "});",
+                  "pm.environment.set(\"ownUserId\", json.id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar com payload inválido (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"invalido\",\"name\":\"\",\"password\":\"curta\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar e-mail já cadastrado (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{ownEmail}}\",\n  \"name\": \"Outro Nome\",\n  \"password\": \"{{ownPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código EMAIL_ALREADY_REGISTERED\", () => pm.expect(pm.response.json().code).to.eql(\"EMAIL_ALREADY_REGISTERED\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login antes de verificar o e-mail (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownEmail}}\",\"password\":\"{{ownPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Código EMAIL_NOT_VERIFIED\", () => pm.expect(pm.response.json().code).to.eql(\"EMAIL_NOT_VERIFIED\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mailpit: localizar e-mail de verificação",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query=to:%22{{ownEmail}}%22"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const messages = json.messages || [];",
+                  "const found = messages.find((m) => (m.Subject || \"\").includes(\"Confirme seu e-mail\"));",
+                  "pm.test(\"E-mail de verificação encontrado no Mailpit\", () => pm.expect(found).to.not.be.undefined);",
+                  "if (found) {",
+                  "    pm.environment.set(\"ownMailId\", found.ID);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mailpit: extrair token de verificação",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/message/{{ownMailId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const text = pm.response.json().Text || \"\";",
+                  "const match = text.match(/token=([A-Za-z0-9_-]+)/);",
+                  "pm.test(\"Token presente no e-mail de verificação\", () => pm.expect(match).to.not.be.null);",
+                  "if (match) {",
+                  "    pm.environment.set(\"ownVerificationToken\", match[1]);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar e-mail (204)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/verify-email",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{ownVerificationToken}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reutilizar token de verificação (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/verify-email",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{ownVerificationToken}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_OR_EXPIRED_TOKEN\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_OR_EXPIRED_TOKEN\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reenviar verificação (202 genérico)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/resend-verification",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownEmail}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 202\", () => pm.response.to.have.status(202));",
+                  "pm.test(\"Mensagem genérica\", () => pm.expect(pm.response.json().message).to.be.a(\"string\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login com credenciais válidas (cookie de sessão)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownEmail}}\",\"password\":\"{{ownPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Usuário verificado\", () => {",
+                  "    pm.expect(json.email).to.eql(pm.environment.get(\"ownEmail\"));",
+                  "    pm.expect(json.emailVerified).to.eql(true);",
+                  "});",
+                  "const setCookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "const match = setCookie.match(/orders_session=([^;]+)/);",
+                  "pm.test(\"Cookie orders_session HttpOnly e SameSite=Lax\", () => {",
+                  "    pm.expect(match).to.not.be.null;",
+                  "    pm.expect(setCookie).to.include(\"HttpOnly\");",
+                  "    pm.expect(setCookie).to.include(\"SameSite=Lax\");",
+                  "});",
+                  "if (match) {",
+                  "    pm.environment.set(\"ownSessionToken\", match[1]);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sessão atual (/api/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Usuário da sessão\", () => {",
+                  "    pm.expect(json.email).to.eql(pm.environment.get(\"ownEmail\"));",
+                  "    pm.expect(json.roles).to.include(\"customer\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Perfil de cliente (/api/me) com sessão própria",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Cliente provisionado para a identidade own\", () => {",
+                  "    pm.expect(json.email).to.eql(pm.environment.get(\"ownEmail\"));",
+                  "    pm.expect(json.id).to.be.a(\"string\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedidos do próprio cliente (lista vazia)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders?page=0&size=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Cliente novo não vê pedidos de terceiros\", () => {",
+                  "    pm.expect(json.totalElements).to.eql(0);",
+                  "    pm.expect(json.content).to.eql([]);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sem cookie de sessão (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar recuperação de senha (202)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/password/forgot",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownEmail}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 202\", () => pm.response.to.have.status(202));",
+                  "pm.test(\"Mensagem genérica\", () => pm.expect(pm.response.json().message).to.be.a(\"string\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mailpit: localizar e-mail de redefinição",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query=to:%22{{ownEmail}}%22"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const messages = json.messages || [];",
+                  "const found = messages.find((m) => (m.Subject || \"\").includes(\"Redefinição de senha\"));",
+                  "pm.test(\"E-mail de redefinição encontrado no Mailpit\", () => pm.expect(found).to.not.be.undefined);",
+                  "if (found) {",
+                  "    pm.environment.set(\"ownResetMailId\", found.ID);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mailpit: extrair token de redefinição",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/message/{{ownResetMailId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const text = pm.response.json().Text || \"\";",
+                  "const match = text.match(/token=([A-Za-z0-9_-]+)/);",
+                  "pm.test(\"Token presente no e-mail de redefinição\", () => pm.expect(match).to.not.be.null);",
+                  "if (match) {",
+                  "    pm.environment.set(\"ownResetToken\", match[1]);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resetar senha com senha fraca (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/password/reset",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{ownResetToken}}\",\"newPassword\":\"abcdefghijkl\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código WEAK_PASSWORD\", () => pm.expect(pm.response.json().code).to.eql(\"WEAK_PASSWORD\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resetar senha com token válido (204)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/password/reset",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{ownResetToken}}\",\"newPassword\":\"{{ownNewPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sessão antiga revogada após reset (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login com a senha antiga (401)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownEmail}}\",\"password\":\"{{ownPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Código INVALID_CREDENTIALS\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login com a senha nova (200)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownEmail}}\",\"password\":\"{{ownNewPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const match = (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/orders_session=([^;]+)/);",
+                  "pm.test(\"Novo cookie emitido\", () => pm.expect(match).to.not.be.null);",
+                  "if (match) {",
+                  "    pm.environment.set(\"ownSessionToken\", match[1]);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trocar senha com senha atual incorreta (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/change",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"currentPassword\":\"SenhaErrada123!\",\"newPassword\":\"{{ownFinalPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Código INVALID_CURRENT_PASSWORD\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CURRENT_PASSWORD\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trocar senha (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/change",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"currentPassword\":\"{{ownNewPassword}}\",\"newPassword\":\"{{ownFinalPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.environment.set(\"ownSessionBeforeChange\", pm.environment.get(\"ownSessionToken\"));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sessão revogada após troca de senha (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionBeforeChange}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login com a senha final (200)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownEmail}}\",\"password\":\"{{ownFinalPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const match = (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/orders_session=([^;]+)/);",
+                  "pm.test(\"Cookie emitido\", () => pm.expect(match).to.not.be.null);",
+                  "if (match) {",
+                  "    pm.environment.set(\"ownSessionToken\", match[1]);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout (204) e cookie expirado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"Cookie expirado\", () => pm.expect(pm.response.headers.get(\"Set-Cookie\") || \"\").to.include(\"Max-Age=0\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sessão inválida após logout (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login para testar logout-all (200)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownEmail}}\",\"password\":\"{{ownFinalPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const match = (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/orders_session=([^;]+)/);",
+                  "pm.test(\"Cookie emitido\", () => pm.expect(match).to.not.be.null);",
+                  "if (match) {",
+                  "    pm.environment.set(\"ownSessionToken\", match[1]);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout de todas as sessões (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout-all"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"Cookie expirado\", () => pm.expect(pm.response.headers.get(\"Set-Cookie\") || \"\").to.include(\"Max-Age=0\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sessão revogada após logout-all (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "orders_session={{ownSessionToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get(\"appMode\") !== \"own-auth\") {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - Pagamentos manuais (webhook, cancelamento)",
+      "description": "Requer manualPayments=true e a aplicação com APP_PAYMENT_MOCK_AUTO_APPROVE=false. Cobre recusa, aprovação, cancelamento e cobrança cancelada. A expiração por tempo é coberta pelos testes automatizados.",
+      "item": [
+        {
+          "name": "Token admin (modo manual)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{clientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{adminEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{adminPassword}}",
+                  "type": "text"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid profile email",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Recebeu access_token\", () => pm.expect(json.access_token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"Token do tipo Bearer\", () => pm.expect(json.token_type).to.eql(\"Bearer\"));",
+                  "if (json.access_token) {",
+                  "    pm.environment.set(\"adminToken\", json.access_token);",
+                  "}",
+                  "if (json.refresh_token) {",
+                  "    pm.environment.set(\"adminTokenRefresh\", json.refresh_token);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token customer (modo manual)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{clientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{customerEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{customerPassword}}",
+                  "type": "text"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid profile email",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Recebeu access_token\", () => pm.expect(json.access_token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"Token do tipo Bearer\", () => pm.expect(json.token_type).to.eql(\"Bearer\"));",
+                  "if (json.access_token) {",
+                  "    pm.environment.set(\"customerToken\", json.access_token);",
+                  "}",
+                  "if (json.refresh_token) {",
+                  "    pm.environment.set(\"customerTokenRefresh\", json.refresh_token);",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar produto para pagamento manual (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Produto Manual Postman {{$timestamp}}\",\n  \"category\": \"cat-postman-manual\",\n  \"price\": 12.00,\n  \"initialStock\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"manualProductId\", pm.response.json().id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 1 (recusa): criar pedido (customer)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"region\":\"SUL\",\"items\":[{\"productId\":\"{{manualProductId}}\",\"quantity\":3}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"PENDING com total 36.00\", () => {",
+                  "    pm.expect(json.status).to.eql(\"PENDING\");",
+                  "    pm.expect(json.totalAmount).to.eql(36.0);",
+                  "});",
+                  "pm.environment.set(\"manualOrderId\", json.id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 1: aguardar PAYMENT_PENDING (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId\");",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 60; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"PAYMENT_PENDING\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Aguardando pagamento (reserva ativa)\", () => pm.expect(pm.response.json().status).to.eql(\"PAYMENT_PENDING\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 1: aguardar cobrança PENDING (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId}}/payment",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId\") + \"/payment\";",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 40; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"PENDING\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Cobrança pendente de 36.00\", () => {",
+                  "    pm.expect(json.status).to.eql(\"PENDING\");",
+                  "    pm.expect(json.amount).to.eql(36.0);",
+                  "});",
+                  "pm.environment.set(\"manualPaymentId\", json.id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 1: estoque reservado (físico 10, reservado 3, disponível 7)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{manualProductId}}/stock"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Reserva sem baixa física\", () => {",
+                  "    pm.expect(json.quantity).to.eql(10);",
+                  "    pm.expect(json.reservedQuantity).to.eql(3);",
+                  "    pm.expect(json.availableQuantity).to.eql(7);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 1: webhook DECLINED assinado (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{manualWebhookSig}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{{manualWebhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const body = JSON.stringify({",
+                  "    paymentId: pm.environment.get(\"manualPaymentId\"),",
+                  "    status: \"DECLINED\",",
+                  "    gatewayTransactionId: null,",
+                  "    reason: \"Cartão recusado (Postman)\"",
+                  "});",
+                  "pm.environment.set(\"manualWebhookBody\", body);",
+                  "pm.environment.set(\"manualWebhookSig\", CryptoJS.HmacSHA256(body, pm.environment.get(\"webhookSecret\")).toString(CryptoJS.enc.Hex));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Pagamento DECLINED\", () => {",
+                  "    pm.expect(json.status).to.eql(\"DECLINED\");",
+                  "    pm.expect(json.failureReason).to.eql(\"Cartão recusado (Postman)\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 1: aguardar REJECTED (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId\");",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 40; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"REJECTED\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Pedido rejeitado com motivo\", () => {",
+                  "    pm.expect(json.status).to.eql(\"REJECTED\");",
+                  "    pm.expect(json.rejectionReason).to.include(\"Cartão recusado\");",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 1: reserva liberada (físico 10, reservado 0)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{manualProductId}}/stock"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Estoque liberado sem baixa\", () => {",
+                  "    pm.expect(json.quantity).to.eql(10);",
+                  "    pm.expect(json.reservedQuantity).to.eql(0);",
+                  "    pm.expect(json.availableQuantity).to.eql(10);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 2 (aprovação): criar pedido (customer)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"region\":\"SUL\",\"items\":[{\"productId\":\"{{manualProductId}}\",\"quantity\":2}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"manualOrderId2\", pm.response.json().id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 2: aguardar PAYMENT_PENDING (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId2}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId2\");",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 60; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"PAYMENT_PENDING\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Aguardando pagamento\", () => pm.expect(pm.response.json().status).to.eql(\"PAYMENT_PENDING\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 2: aguardar cobrança PENDING (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId2}}/payment",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId2\") + \"/payment\";",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 40; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"PENDING\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Cobrança pendente de 24.00\", () => {",
+                  "    pm.expect(json.status).to.eql(\"PENDING\");",
+                  "    pm.expect(json.amount).to.eql(24.0);",
+                  "});",
+                  "pm.environment.set(\"manualPaymentId2\", json.id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 2: webhook APPROVED assinado (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{manualWebhookSig}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{{manualWebhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const body = JSON.stringify({",
+                  "    paymentId: pm.environment.get(\"manualPaymentId2\"),",
+                  "    status: \"APPROVED\",",
+                  "    gatewayTransactionId: \"postman-manual-approved-2\",",
+                  "    reason: null",
+                  "});",
+                  "pm.environment.set(\"manualWebhookBody\", body);",
+                  "pm.environment.set(\"manualWebhookSig\", CryptoJS.HmacSHA256(body, pm.environment.get(\"webhookSecret\")).toString(CryptoJS.enc.Hex));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Pagamento APPROVED\", () => pm.expect(pm.response.json().status).to.eql(\"APPROVED\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 2: aguardar CONFIRMED (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId2}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId2\");",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 40; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"CONFIRMED\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Pedido confirmado\", () => pm.expect(pm.response.json().status).to.eql(\"CONFIRMED\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 2: estoque consumido (físico 8, reservado 0)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{manualProductId}}/stock"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Baixa física após aprovação\", () => {",
+                  "    pm.expect(json.quantity).to.eql(8);",
+                  "    pm.expect(json.reservedQuantity).to.eql(0);",
+                  "    pm.expect(json.availableQuantity).to.eql(8);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 2: histórico CONFIRMED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId2}}/history",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Transições completas\", () => {",
+                  "    pm.expect(pm.response.json().map((h) => h.toStatus)).to.eql([\"PENDING\", \"PAYMENT_PENDING\", \"CONFIRMED\"]);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 3 (cancelamento): criar pedido (customer)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"region\":\"SUL\",\"items\":[{\"productId\":\"{{manualProductId}}\",\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"manualOrderId3\", pm.response.json().id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 3: aguardar PAYMENT_PENDING (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId3}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId3\");",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 60; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"PAYMENT_PENDING\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Aguardando pagamento\", () => pm.expect(pm.response.json().status).to.eql(\"PAYMENT_PENDING\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 3: aguardar cobrança PENDING (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId3}}/payment",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId3\") + \"/payment\";",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 40; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"PENDING\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Cobrança pendente\", () => pm.expect(pm.response.json().status).to.eql(\"PENDING\"));",
+                  "pm.environment.set(\"manualPaymentId3\", pm.response.json().id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 3: cancelar enquanto aguarda pagamento (200)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId3}}/cancel?reason=Desisti%20no%20Postman",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Pedido CANCELLED\", () => pm.expect(pm.response.json().status).to.eql(\"CANCELLED\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 3: estoque liberado (físico 8, reservado 0)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{manualProductId}}/stock"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Reserva do pedido cancelado liberada\", () => {",
+                  "    pm.expect(json.quantity).to.eql(8);",
+                  "    pm.expect(json.reservedQuantity).to.eql(0);",
+                  "    pm.expect(json.availableQuantity).to.eql(8);",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 3: aguardar cobrança CANCELLED (polling)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId3}}/payment",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(async () => {",
+                  "  const url = pm.environment.get(\"baseUrl\") + \"/api/orders/\" + pm.environment.get(\"manualOrderId3\") + \"/payment\";",
+                  "  const headers = { Authorization: \"Bearer \" + pm.environment.get(\"adminToken\") };",
+                  "  for (let i = 0; i < 40; i++) {",
+                  "    const res = await pm.sendRequest({ url: url, header: headers });",
+                  "    if (res.code === 200 && res.json().status === \"CANCELLED\") {",
+                  "      return;",
+                  "    }",
+                  "    await new Promise((resolve) => setTimeout(resolve, 500));",
+                  "  }",
+                  "})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Cobrança cancelada pelo evento payment.cancel-requested\", () => pm.expect(pm.response.json().status).to.eql(\"CANCELLED\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 3: webhook aprovado atrasado é rejeitado (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{manualWebhookSig}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{{manualWebhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "const body = JSON.stringify({",
+                  "    paymentId: pm.environment.get(\"manualPaymentId3\"),",
+                  "    status: \"APPROVED\",",
+                  "    gatewayTransactionId: \"postman-manual-approved-3\",",
+                  "    reason: null",
+                  "});",
+                  "pm.environment.set(\"manualWebhookBody\", body);",
+                  "pm.environment.set(\"manualWebhookSig\", CryptoJS.HmacSHA256(body, pm.environment.get(\"webhookSecret\")).toString(CryptoJS.enc.Hex));",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código PAYMENT_ALREADY_FINAL\", () => pm.expect(pm.response.json().code).to.eql(\"PAYMENT_ALREADY_FINAL\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido 3: novo cancelamento é conflito (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{manualOrderId3}}/cancel",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código ORDER_NOT_CANCELLABLE\", () => pm.expect(pm.response.json().code).to.eql(\"ORDER_NOT_CANCELLABLE\"));",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get(\"manualPayments\") !== \"true\" || pm.environment.get(\"appMode\") === \"own-auth\") {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ],
+  "protocolProfileBehavior": {
+    "disableCookies": true
+  }
+}

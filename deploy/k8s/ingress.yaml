@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: orders-api
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    # TLS terminado no Ingress; habilite HSTS no controller/ingress.
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - api.orders.example.com
+      secretName: orders-api-tls
+  rules:
+    - host: api.orders.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: orders-api
+                port:
+                  name: http
